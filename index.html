@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#08151f"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><title>MV Calendar</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#08151f;-webkit-tap-highlight-color:transparent}
+#app{min-height:100vh;display:flex;flex-direction:column;padding:12px}
+@media(max-width:760px){#main{grid-template-columns:1fr}#grid{grid-template-rows:repeat(6,minmax(66px,auto))}.ev{font-size:.6em}#side{overflow:visible}}
+#main{flex:1;display:grid;grid-template-columns:1fr 280px;gap:14px;min-height:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+#cal{display:flex;flex-direction:column;min-height:0}
+.top{display:flex;align-items:center;gap:8px}
+.top h1{margin:0 8px;font-size:1.5em}
+.btn{background:transparent;color:inherit;border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;font:inherit}
+.btn:hover{border-color:var(--acc)}
+.sub{font-size:.8em;opacity:.6;margin:2px 0 8px}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{display:flex;align-items:center;gap:6px;font-size:.78em;padding:4px 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.chip.off{opacity:.35}
+#dow,#grid{display:grid;grid-template-columns:repeat(7,1fr)}
+#dow div{font-size:.7em;opacity:.6;padding:4px 6px}
+#grid{flex:1;grid-template-rows:repeat(6,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line);min-height:0}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px 4px;overflow:hidden;min-width:0}
+.cell.o{opacity:.4}.cell.w{background:rgba(255,255,255,.03)}
+.cell.t{outline:2px solid var(--acc);outline-offset:-2px}
+.n{display:flex;justify-content:space-between;font-size:.85em;font-weight:700}
+.n small{font-weight:400;opacity:.5;font-size:.75em}
+.ev{font-size:.68em;margin-top:2px;padding:1px 4px;border-left:3px solid var(--c);border-radius:3px;background:color-mix(in srgb,var(--c) 22%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#side{display:flex;flex-direction:column;gap:12px;overflow:hidden;min-height:0}
+.card h3{margin:0 0 8px;font-size:1em}
+.big{font-size:1.15em;font-weight:700}.acc{color:var(--acc)}.mut{opacity:.6;font-size:.8em}
+.pt{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.pt div{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:.85em}
+.pt div b{display:block;font-size:1.05em}.pt small{font-size:.62em;opacity:.6;letter-spacing:1px}
+.pt .nx{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.bar{height:6px;background:rgba(255,255,255,.1);border-radius:4px;margin:8px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.up{border-left:3px solid var(--c);padding:2px 0 2px 8px;margin:6px 0;font-size:.85em}
+.up .r{float:right;opacity:.6;font-size:.8em}
+</style></head><body>
+<div id="app">
+<div id="main">
+ <div id="cal" class="card">
+  <div class="top"><button class="btn" id="prev">‹</button><button class="btn" id="next">›</button>
+   <button class="btn" id="today">Today</button><h1 id="title"></h1></div>
+  <div class="sub" id="hsub"></div><div id="chips"></div>
+  <div id="dow"></div><div id="grid"></div>
+ </div>
+ <div id="side">
+  <div class="card" id="todayc"></div>
+  <div class="card" id="prayer"></div>
+  <div class="card" id="nak"></div>
+  <div class="card" id="upc"></div>
+ </div>
+</div></div>
+<script>
+const cfg={accentColor:'#22d3ee',cardColor:'#0d1f2d',background:'#08151f',textColor:'#e8f1f8',fontFamily:'Segoe UI, Roboto, sans-serif',fontSize:14,borderRadius:0,opacity:1,showHijri:true,comingUpItems:5,refreshHours:6,prayer:{enabled:true,lat:4.1755,lng:73.5093,method:3},hideKeywords:[],feeds:[{name:'Maldives',url:'data/calendar.ics',enabled:true},{name:'Tax',url:'data/tax.ics',enabled:true}]};
+const S=document.documentElement.style;
+S.setProperty('--acc',cfg.accentColor);S.setProperty('--card',cfg.cardColor);S.setProperty('--line','rgba(255,255,255,.09)');
+const app=document.getElementById('app');
+Object.assign(app.style,{background:cfg.background,color:cfg.textColor,fontFamily:cfg.fontFamily,fontSize:cfg.fontSize+'px',borderRadius:cfg.borderRadius+'px',opacity:cfg.opacity});
+const CATS={public:['Public holidays','#f87171'],gov:['Government holidays','#fbbf24'],acad:['Academic calendar','#d9f99d'],islamic:['Islamic observances','#5eead4'],key:['Key events','#38bdf8'],nakaiy:['Nakaiy-monsoon','#22d3ee'],tax:['Tax deadlines','#a78bfa']};
+const on=new Set(Object.keys(CATS));
+const $=id=>document.getElementById(id),esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const key=d=>d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+const day0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const get=u=>fetch(u,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.text();});
+const hij=(d,o)=>new Intl.DateTimeFormat('en-u-ca-islamic-umalqura',o).format(d);
+const pd=v=>new Date(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8));
+function catOf(e,feed){
+ if(feed==='Tax')return'tax';const c=(e.cat||'').toLowerCase(),t=e.title.toLowerCase();
+ if(c.includes('tax'))return'tax';if(c.includes('nakaiy')||c.includes('monsoon'))return'nakaiy';
+ if(c.includes('government'))return'gov';if(c.includes('public'))return'public';
+ if(c.includes('academic')||c.includes('school'))return'acad';if(c.includes('islamic'))return'islamic';
+ if(c.includes('key')||c.includes('event'))return'key';
+ if(t.includes('nakaiy'))return'nakaiy';if(/\b(ewt|gst|tax)\b/.test(t))return'tax';return'key';}
+function parse(ics,feed){const out=[];let e=null;
+ for(const ln of ics.replace(/\r?\n[ \t]/g,'').split(/\r?\n/)){
+  if(ln==='BEGIN:VEVENT')e={};else if(ln==='END:VEVENT'){if(e&&e.start&&e.title){e.end=e.end&&e.end>e.start?new Date(e.end-864e5):e.start;e.c=catOf(e,feed);out.push(e);}e=null;}
+  else if(e){const i=ln.indexOf(':');if(i<0)continue;const k=ln.slice(0,i).split(';')[0],v=ln.slice(i+1);
+   if(k==='DTSTART')e.start=pd(v);if(k==='DTEND')e.end=pd(v);if(k==='SUMMARY')e.title=v.replace(/\\,/g,',').replace(/\\n/g,' ');if(k==='CATEGORIES')e.cat=v;}}
+ return out;}
+let EV=[],view=day0(new Date());view.setDate(1);
+const vis=()=>{const h=cfg.hideKeywords.map(x=>x.toLowerCase());return EV.filter(e=>on.has(e.c)&&!h.some(k=>e.title.toLowerCase().includes(k)));};
+function render(){
+ const now=new Date(),td=day0(now),tk=key(td),list=vis(),by={};
+ for(const e of list)(by[key(e.start)]=by[key(e.start)]||[]).push(e);
+ $('title').textContent=view.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+ $('hsub').textContent=cfg.showHijri?hij(view,{month:'long'})+' – '+hij(new Date(view.getFullYear(),view.getMonth()+1,0),{month:'long',year:'numeric'}):'';
+ $('dow').innerHTML=['SUN','MON','TUE','WED','THU','FRI','SAT'].map(d=>`<div>${d}</div>`).join('');
+ const st=new Date(view);st.setDate(1-view.getDay());let g='';
+ for(let i=0;i<42;i++){const d=new Date(st.getFullYear(),st.getMonth(),st.getDate()+i),ev=by[key(d)]||[];
+  g+=`<div class="cell${d.getMonth()!==view.getMonth()?' o':''}${d.getDay()>=5?' w':''}${key(d)===tk?' t':''}"><div class="n"><span>${d.getDate()}</span>${cfg.showHijri?`<small>${hij(d,{day:'numeric'})}</small>`:''}</div>`+
+   ev.slice(0,3).map(e=>`<div class="ev" style="--c:${CATS[e.c][1]}" title="${esc(e.title)}">${esc(e.title)}</div>`).join('')+(ev.length>3?`<div class="mut">+${ev.length-3}</div>`:'')+'</div>';}
+ $('grid').innerHTML=g;
+ $('chips').innerHTML=Object.entries(CATS).map(([k,[n,c]])=>`<div class="chip${on.has(k)?'':' off'}" data-k="${k}" style="--c:${c}"><i></i>${n}</div>`).join('');
+ document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{on.has(c.dataset.k)?on.delete(c.dataset.k):on.add(c.dataset.k);render();});
+ side(td,list);}
+function side(td,list){
+ const now=new Date();
+ $('todayc').innerHTML=`<div class="big">${now.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'})}</div>`+(cfg.showHijri?`<div class="acc">${hij(now,{day:'numeric',month:'long',year:'numeric'})}</div>`:'');
+ const nk=EV.filter(e=>e.c==='nakaiy').sort((a,b)=>a.start-b.start),i=nk.reduce((r,e,j)=>e.start<=td?j:r,-1);
+ if(i<0)$('nak').innerHTML='<h3>Nakaiy now</h3><div class="mut">No data</div>';
+ else{const e=nk[i],n=nk[i+1],len=Math.round((e.end-e.start)/864e5)+1,dn=Math.min(len,Math.round((td-e.start)/864e5)+1),f=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  $('nak').innerHTML=`<h3>Nakaiy now</h3><div class="big">${esc(e.title.replace(/\s*Nakaiy/i,''))}</div><div class="mut">${f(e.start)} – ${f(e.end)} · day ${dn} of ${len}</div><div class="bar"><i style="width:${dn/len*100}%"></i></div>`+(n?`<div class="mut">Next: ${esc(n.title.replace(/\s*Nakaiy/i,''))} from ${f(n.start)}</div>`:'');}
+ const up=list.filter(e=>e.c!=='nakaiy'&&e.end>=td).sort((a,b)=>a.start-b.start).slice(0,cfg.comingUpItems);
+ $('upc').innerHTML='<h3>Coming up</h3>'+up.map(e=>{const d=Math.round((e.start-td)/864e5);
+  return`<div class="up" style="--c:${CATS[e.c][1]}"><span class="r">${d<=0?'now':d===1?'tomorrow':'in '+d+'d'}</span>${esc(e.title)}<div class="mut">${e.start.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</div></div>`;}).join('');
+ drawPrayer();}
+let PT=null;
+async function loadPrayer(){if(!cfg.prayer.enabled)return;const n=new Date(),p=cfg.prayer;
+ try{const j=JSON.parse(await get(`https://api.aladhan.com/v1/timings/${n.getDate()}-${n.getMonth()+1}-${n.getFullYear()}?latitude=${p.lat}&longitude=${p.lng}&method=${p.method}`));PT=j.data.timings;}catch(e){PT=null;}drawPrayer();}
+function drawPrayer(){const el=$('prayer');if(!cfg.prayer.enabled||!PT){el.style.display=cfg.prayer.enabled?'':'none';if(cfg.prayer.enabled)el.innerHTML='<h3>Prayer times</h3><div class="mut">Unavailable (offline?)</div>';return;}
+ const names=[['Fajr','FAJR'],['Sunrise','SUNRISE'],['Dhuhr','DHUHR'],['Asr','ASR'],['Maghrib','MAGHRIB'],['Isha','ISHA']],n=new Date(),m=n.getHours()*60+n.getMinutes();
+ const mins=t=>{const[a,b]=t.split(' ')[0].split(':');return+a*60+ +b;};
+ let nx=names.findIndex(([k])=>mins(PT[k])>m);const fmt=t=>{let[a,b]=t.split(' ')[0].split(':');a=+a;return(a%12||12)+':'+b+(a>=12?' pm':' am');};
+ el.innerHTML='<h3>Prayer times · Malé</h3><div class="pt">'+names.map(([k,l],i)=>`<div class="${i===nx?'nx':''}"><small>${l}${i===nx?' · NEXT':''}</small><b>${fmt(PT[k])}</b></div>`).join('')+'</div><div class="mut" style="margin-top:6px">Calculated; may differ by a minute or two from the Ministry timetable.</div>';}
+$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render();};
+$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render();};
+$('today').onclick=()=>{view=day0(new Date());view.setDate(1);render();};
+async function load(){EV=[];for(const f of cfg.feeds.filter(f=>f.enabled)){try{EV.push(...parse(await get(f.url),f.name));}catch(e){}}render();loadPrayer();}
+render();load();setInterval(load,cfg.refreshHours*36e5);setInterval(drawPrayer,6e4);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
